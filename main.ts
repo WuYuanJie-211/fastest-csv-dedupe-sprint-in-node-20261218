@@ -3,30 +3,30 @@ import { dirname } from "node:path";
 
 // Entry text: source of a Node program (main.mjs) that deduplicates a CSV
 // file by whole lines. The header is printed once, duplicate data rows are
-// dropped keeping the first occurrence, and order is preserved.
+// dropped keeping the first occurrence, and order is preserved. The program
+// reads and writes latin1 so bytes round-trip exactly, and walks the input
+// with an indexOf cursor instead of splitting it into an array of lines.
 const entry = String.raw`import{readFileSync,writeFileSync,readdirSync,mkdirSync}from'node:fs';
-import{basename,join}from'node:path';
-// CRLF: a trailing \r is dropped; output lines all end with \n.
+import{join}from'node:path';
+// latin1 keeps bytes exact; trailing \r dropped, output \n.
 function run(src,dst){
- const text=readFileSync(src,'utf8');
- if(!text){writeFileSync(dst,'');return;}
- const lines=text.split('\n');
- if(lines.at(-1)==='')lines.pop();
- const strip=s=>s.endsWith('\r')?s.slice(0,-1):s;
- const seen=new Set(),out=[strip(lines[0])];
- for(let i=1;i<lines.length;i++){
-  const line=strip(lines[i]);
-  if(!seen.has(line)){seen.add(line);out.push(line);}
+ const t=readFileSync(src,'latin1');
+ if(!t){writeFileSync(dst,'');return;}
+ const lim=t.endsWith('\n')?t.length-1:t.length,seen=new Set();
+ const parts=[];
+ for(let pos=0,q;pos<=lim;pos=q+1){
+  q=t.indexOf('\n',pos);if(q<0||q>lim)q=lim;
+  const line=t.slice(pos,q>pos&&t.charCodeAt(q-1)===13?q-1:q);
+  if(!pos)parts.push(line); // header, never in seen
+  else{const n=seen.size;seen.add(line);if(seen.size>n)parts.push(line);}
  }
- writeFileSync(dst,out.join('\n')+'\n');
+ writeFileSync(dst,parts.join('\n')+'\n','latin1');
 }
 const[a,b]=process.argv.slice(2);
 if(a)run(a,b||a.replace('/input/','/output/').replace(/\.in$/,'.out'));
-else{
- mkdirSync('/output',{recursive:true});
- for(const f of readdirSync('/input').filter(f=>f.endsWith('.in')))
-  run(join('/input',f),join('/output',basename(f,'.in')+'.out'));
-}
+else{mkdirSync('/output',{recursive:true});
+ for(const f of readdirSync('/input'))if(f.endsWith('.in'))
+  run(join('/input',f),join('/output',f.slice(0,-3)+'.out'));}
 `;
 
 const out = process.env.ENTRY_OUT || "/output/entry.txt";

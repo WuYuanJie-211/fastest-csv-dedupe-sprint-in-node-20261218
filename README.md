@@ -25,6 +25,11 @@ Design notes:
 
 - One pass with a `Set` of seen lines: O(n) time, no sorting, no parsing of
   CSV fields — rows are compared as whole lines, exactly as specified.
+- The file is read and written as latin1, so bytes round-trip exactly, and
+  the scan walks line boundaries with an `indexOf` cursor instead of
+  splitting the whole input into an array. The header is sliced once and
+  never enters the seen set; a single trailing empty line is excluded by
+  the scan bound, and a missing final newline needs no special case.
 - Blank data lines are ordinary lines: the first is kept, later ones are
   duplicates. Only the single trailing empty line is ignored.
 - CRLF input is normalized: a trailing `\r` is dropped from each line so
